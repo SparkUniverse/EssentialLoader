@@ -115,7 +115,7 @@ public class KFFMerger {
             return;
         }
 
-        boolean didMergeIntoExistingMod = false;
+        boolean didMergeIntoExistingModOrExistingModUpToDate = false;
         ListIterator<Object> iter = pathOrJarList.listIterator();
         while (iter.hasNext()) {
             SecureJar jar = PathOrJarAccessor.getJar(iter.next());
@@ -123,13 +123,15 @@ public class KFFMerger {
 
             SecureJar newJar = maybeMergeInto(jar);
             if (newJar != null) {
-                iter.set(PathOrJarAccessor.from(newJar));
-                didMergeIntoExistingMod = true;
+                if (newJar != jar) {
+                    iter.set(PathOrJarAccessor.from(newJar));
+                }
+                didMergeIntoExistingModOrExistingModUpToDate = true;
                 // continue, in case there's multiple KFF versions
             }
         }
 
-        if (didMergeIntoExistingMod) {
+        if (didMergeIntoExistingModOrExistingModUpToDate) {
             return;
         }
 
@@ -137,7 +139,13 @@ public class KFFMerger {
         addKotlinLibsToPathOrJarList(pathOrJarList);
     }
 
-    public SecureJar maybeMergeInto(SecureJar secureJar) {
+    /**
+     * Tries to merge our Kotlin into the given jar if it includes (exploded, not via JarJar) an outdated Kotlin.
+     * Returns an updated jar on successful merge.
+     * Returns the given jar when the Kotlin it includes is already up-to-date.
+     * Returns null when the given jar doesn't include Kotlin.
+     */
+    private SecureJar maybeMergeInto(SecureJar secureJar) {
         // Only care about a jar if it contains a Kotlin we can overwrite
         if (!compatibilityLayer.getPackages(secureJar).contains("kotlin")) {
             return null;
@@ -169,7 +177,7 @@ public class KFFMerger {
 
         if (injectedJars.isEmpty()) {
             LOGGER.info("All good, no update needed: {}", secureJar);
-            return null; // all up-to-date, nothing to do
+            return secureJar; // all up-to-date, nothing to do
         }
 
         try {
